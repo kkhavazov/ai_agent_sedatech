@@ -98,7 +98,7 @@ Main assistant: `query_inventory`, `analyze_data`, `search_customer_kb`,
 `run_python_calculation`, `query_website_traffic`.
 
 Inventory: `inventory_items_compatability`, `inventory_get_emails`,
-`inventory_get_order`, `inventory_filter_orders`, `inventory_analyze_data`,
+`inventory_get_order`, `inventory_get_delivery`, `inventory_filter_orders`, `inventory_analyze_data`,
 `inventory_count_orders`, `inventory_search_item`, `inventory_search_items_skus`,
 `inventory_analyse_items_used`, `inventory_forecast_components`,
 `inventory_find_missing_components`,

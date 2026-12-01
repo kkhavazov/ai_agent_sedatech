@@ -4,6 +4,7 @@ from datetime import date
 from typing import Any, Callable, Literal
 
 from models.order import Order
+from models.document_numbers import require_customer_document_number
 from repositories.order_repository import OrderRepository
 
 
@@ -16,6 +17,7 @@ class OrderService:
         self.repository = repository
 
     def get_order(self, order_number: str) -> Order:
+        require_customer_document_number(order_number)
         normalized = order_number.strip().upper()
         if not normalized:
             raise ValueError("order_number cannot be empty")
@@ -42,6 +44,7 @@ class OrderService:
         sort_order: Literal["newest", "oldest"] = "newest",
         limit: int = 20,
     ) -> list[Order]:
+        require_customer_document_number(order_number)
         if date_from and date_to and date_from > date_to:
             raise ValueError(
                 "date_from cannot be later than date_to"

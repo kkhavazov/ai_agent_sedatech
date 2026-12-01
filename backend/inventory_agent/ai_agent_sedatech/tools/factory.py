@@ -8,6 +8,7 @@ from tools.items.items_compatability import build_items_compatability_tool
 from services.order_service import OrderService
 from services.delivery_service import DeliveryService
 from tools.analyze_deliveries import build_analyze_deliveries_tool
+from tools.get_delivery import build_get_delivery_tool
 from services.item_service import ItemService
 from services.missing_service import MissingComponentService
 from tools.registry import ToolDefinition, ToolRegistry
@@ -57,7 +58,9 @@ def build_tool_registry(
     delivery_service: DeliveryService | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
-    registry.register(build_analyze_deliveries_tool(delivery_service or DeliveryService()))
+    delivery_service = delivery_service or DeliveryService()
+    registry.register(build_analyze_deliveries_tool(delivery_service))
+    registry.register(build_get_delivery_tool(delivery_service))
     if items_compatability_repository is not None:
         registry.register(build_items_compatability_tool(items_compatability_repository))
     if emails_repository is not None:

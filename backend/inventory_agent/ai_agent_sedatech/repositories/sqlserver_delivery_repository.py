@@ -8,6 +8,91 @@ import pymssql
 
 from repositories.delivery_repository import DELIVERY_COLUMNS, DeliveryComponent, DeliveryStatus
 from repositories.sqlserver_item_repository import SqlServerItemRepository
+from models.document_numbers import require_received_document_number
+
+
+# Incoming delivery lookup. An empty query deliberately raises a configuration
+# error, rather than reporting that the delivery is absent.
+#
+# Use pymssql named parameters %(order_number)s and %(invoice_number)s, WITHOUT
+# quoting/interpolating them. None disables that filter. Match invoice_number
+# against BOTH invoice columns with OR; combine the order and invoice filters
+# with AND when both are supplied. Query incoming supplier documents only.
+#
+# Return one row per component line with ALL aliases in models.delivery.DeliveryRow:
+# delivery_key (unique document key, cast to text), order_number, provider,
+# delivery_invoice_number, internal_invoice_number, price_without_vat,
+# price_with_vat, expected_delivery_date, component_name, component_sku, quantity,
+# awaiting, currently_in_stock, price_per_item, price_overall.
+# Repeat header values for each line of a document. Liefertermin is planned.
+# WE line quantities do not establish remaining order quantities. The service
+# fills awaiting/finished from GET_ORDERED_QUERY using the resolved WE number.
+#
+# See README.md, "Incoming delivery lookup SQL", for field semantics and examples.
+GET_DELIVERY_QUERY = """
+SELECT
+    CAST(BELEG.Belegnummer AS NVARCHAR(100)) AS delivery_key,
+    CAST(BELEG.Belegnummer AS NVARCHAR(100)) AS order_number,
+    CAST(BELEG.IhrZeichen AS NVARCHAR(255)) AS delivery_invoice_number,
+    CAST(BELEG.FreierText1 AS NVARCHAR(255)) AS internal_invoice_number,
+    BELEG.Name AS provider,
+    BELEG.EuroNetto AS price_without_vat,
+    BELEG.EuroBrutto AS price_with_vat,
+    BELEG.Datum AS expected_delivery_date,
+    BELEGP.Bezeichnung AS component_name,
+    BELEGP.Artikelnummer AS component_sku,
+    BELEGP.Menge AS quantity,
+    CAST(NULL AS DECIMAL(18, 4)) AS awaiting,
+    COALESCE(stock.CurrentStock, 0) AS currently_in_stock,
+    BELEGP.Einzelpreis AS price_per_item,
+    BELEGP.Gesamtpreis AS price_overall
+FROM dbo.BELEGP
+INNER JOIN dbo.ART
+    ON ART.Artikelnummer = BELEGP.Artikelnummer
+INNER JOIN dbo.BELEG
+    ON BELEGP.Belegnummer = BELEG.Belegnummer
+    AND BELEGP.Belegtyp = BELEG.Belegtyp
+LEFT JOIN (
+    SELECT
+        SERIE.Artikelnummer,
+        SUM(LAGERP.Bestand) AS CurrentStock
+    FROM dbo.LAGERP
+    INNER JOIN dbo.SERIE
+        ON SERIE.Id = LAGERP.IdSerie
+    GROUP BY SERIE.Artikelnummer
+) AS stock
+    ON stock.Artikelnummer = BELEGP.Artikelnummer
+WHERE BELEG.Belegnummer LIKE 'WE%'
+    AND BELEGP.Zeilentyp = 'A'
+    AND (%(order_number)s IS NULL OR BELEG.Belegnummer = %(order_number)s)
+    AND (%(invoice_number)s IS NULL
+         OR BELEG.IhrZeichen = %(invoice_number)s
+         OR BELEG.FreierText1 = %(invoice_number)s)
+ORDER BY BELEGP.AngelegtAm DESC;
+"""
+GET_ORDERED_QUERY = """
+SELECT
+    BELEG.Status AS Status,
+    BELEGP.Bezeichnung AS article_name,
+    BELEGP.Artikelnummer AS SKU,
+    BELEGP.EditMenge AS expecting
+FROM dbo.BELEGP
+INNER JOIN dbo.ART
+    ON ART.Artikelnummer = BELEGP.Artikelnummer
+INNER JOIN dbo.BELEG
+    ON BELEGP.Belegnummer = BELEG.Belegnummer
+    AND BELEGP.Belegtyp = BELEG.Belegtyp
+WHERE BELEG.Belegnummer LIKE 'BE%'
+    AND EXISTS (
+        SELECT 1
+        FROM dbo.BELEG AS receipt
+        WHERE receipt.Belegnummer = %(order_number)s
+            AND receipt.Belegnummer LIKE 'WE%'
+            AND receipt.LieferBelegNr = BELEG.Belegnummer
+    )
+    AND BELEGP.Zeilentyp = 'A'
+ORDER BY BELEGP.AngelegtAm DESC
+"""
 
 
 # Only generated predicates replace {filters}; all user values are bound via %s.
@@ -57,6 +142,38 @@ class SqlServerDeliveryRepository:
 
     def _connect(self):
         return pymssql.connect(**self.connection_options)
+
+    def get_delivery_data(
+        self, *, order_number: str | None, invoice_number: str | None,
+    ) -> list[dict[str, Any]]:
+        order_number = require_received_document_number(order_number)
+        if order_number is None and invoice_number is None:
+            raise ValueError("Provide order_number or invoice_number (or both).")
+        if not GET_DELIVERY_QUERY.strip():
+            raise NotImplementedError(
+                "Incoming delivery lookup SQL is not configured. Fill in "
+                "GET_DELIVERY_QUERY in sqlserver_delivery_repository.py."
+            )
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(GET_DELIVERY_QUERY, {
+                    "order_number": order_number, "invoice_number": invoice_number,
+                })
+                return cursor.fetchall()
+
+    def get_delivery_status_data(self, *, order_number: str) -> list[dict[str, Any]]:
+        order_number = require_received_document_number(order_number)
+        if not order_number:
+            raise ValueError("A resolved WE document number is required for receipt status.")
+        if not GET_ORDERED_QUERY.strip():
+            raise NotImplementedError(
+                "Delivery receipt-status SQL is not configured. Fill in GET_ORDERED_QUERY "
+                "in sqlserver_delivery_repository.py."
+            )
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(GET_ORDERED_QUERY, {"order_number": order_number})
+                return cursor.fetchall()
 
     @staticmethod
     def _build_component_filters(

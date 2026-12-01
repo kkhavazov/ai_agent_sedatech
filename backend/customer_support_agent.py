@@ -235,7 +235,9 @@ def query_inventory(request: str) -> dict:
     SKUs, cases, customers, customer email addresses from Sedatech invoices,
     missing components, component sales/usage tables and graphs over time,
     incoming supplier deliveries (received or waiting), delivery history filtered
-    by components, dates or provider, future component ordering forecasts, or the current
+    by components, dates or provider, individual incoming deliveries looked up
+    by supplier order number or either supplier/internal invoice number,
+    future component ordering forecasts, or the current
     Berlin date/time. 'What are we missing?' and 'what do we need?' mean current
     missing components. Use forecasts only for explicit predictions/forecasts
     or future ordering needs such as 'what do we need to order next week?'.
@@ -243,6 +245,8 @@ def query_inventory(request: str) -> dict:
     email-address lookups and must use this tool, including date-filtered requests.
     IDs with exactly two letters followed by six digits (e.g. RA171165) are
     order/document numbers; use this tool even for a bare ID.
+    BE (ordered) and WE (received) prefixes identify incoming supplier documents,
+    never customer orders. Use get_delivery for WE; BE orders are currently ignored.
     The inventory agent selects the appropriate specialized inventory tool. Pass
     the user's complete original question unchanged, preserving order numbers,
     product names, model numbers, and SKUs. For follow-up clarifications, also
@@ -511,6 +515,9 @@ SUPPORT_AGENT_SYSTEM_PROMPT = (
 - Distinguish customer sales orders we sell from incoming supplier deliveries
   we receive into inventory. Use query_inventory for supplier delivery analysis,
   including component, date, provider, and received/waiting status filters.
+  Also use query_inventory for exact incoming supplier order/invoice lookups;
+  preserve both the identifiers and incoming direction. These use get_delivery
+  inside the inventory agent, even if the ID resembles a customer order number.
 - If "orders" or "deliveries" leaves the direction unclear, use conversation
   context; if still unclear, ask whether the user means customer sales orders
   or incoming supplier deliveries and wait before querying either type.
@@ -532,6 +539,24 @@ SUPPORT_AGENT_SYSTEM_PROMPT = (
 - Preserve explicit dates, years, SKUs, and order identifiers.
 - An ID of two letters followed by six digits (e.g. RA171165) is an
   order/document lookup, including when provided alone. Use query_inventory.
+- BE (ordered) and WE (received) document prefixes are always incoming supplier
+  deliveries, never customer orders. This applies to bare IDs and is case-insensitive.
+  Use query_inventory for WE; the inventory agent routes it to get_delivery.
+  Ignore BE orders for now: do not query them or substitute a WE prefix. For a
+  BE-only request, explain briefly that only WE/invoice lookups are supported.
+  get_delivery resolves WE details and internally reads linked order receipt status.
+  Status 2 means finished with zero awaiting; other known statuses are unfinished
+  with awaiting from expecting. Missing status is unknown. Awaiting is per SKU;
+  count it once even if the same SKU appears on multiple received document lines.
+  If returned finished is explicitly true, treat its awaiting quantity as zero even
+  when the raw value is nonzero. For a finished delivery, all its components have
+  zero awaiting; do not apply this override when finished is false or unknown.
+  Overall finished=true means all components are finished: report the delivery as
+  finished, regardless of its planned date or current stock. Do not call it unknown
+  or still expected because the planned date is today or in the future.
+  For a finished delivery, delivery_date uses expected_delivery_date (Liefertermin)
+  as the delivery date per business rule. Report that as the delivery date. For
+  unfinished/unknown deliveries, the date remains expected, not actual.
 - In order results, tracking_number is a delivery tracking identifier and
   tax_number is USt-IdNr. (VAT identification number). date_created is the
   returned document's creation date; for document_type R it is when it was

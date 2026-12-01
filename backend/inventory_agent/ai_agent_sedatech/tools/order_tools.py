@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from models.document_numbers import require_customer_document_number
 from models.order import OrderItem
 from services.order_service import OrderService
 from tools.registry import ToolDefinition
@@ -10,6 +11,8 @@ from tools.orders.interpret_order_state import interpret_order_state
 
 
 class GetOrderArguments(BaseModel):
+    _customer_document = field_validator("order_number")(require_customer_document_number)
+
     order_number: str = Field(
         min_length=1,
         max_length=50,
@@ -18,7 +21,9 @@ class GetOrderArguments(BaseModel):
             "(two letters followed by six digits). The input retains the name "
             "order_number for compatibility; pass document_number from tool results, "
             "not the external order_number or tracking_number. Use this lookup "
-            "even when only the document ID is provided."
+            "even when only the document ID is provided, unless incoming supplier "
+            "delivery context requires get_delivery. BE (ordered) and WE (received) "
+            "prefixes always belong to incoming deliveries; use get_delivery for WE and ignore BE."
         ),
     )
 
@@ -88,6 +93,10 @@ def build_get_order_tool(service: OrderService) -> ToolDefinition:
             "status, date, customer information, ordered computers, standalone items, "
             "and the components installed in each computer. Use this tool for an ID "
             "of two letters followed by six digits (e.g. RA171165), including a bare ID. "
+            "Exception: BE (ordered) and WE (received) prefixes are incoming supplier "
+            "documents: WE uses get_delivery even for a bare ID; BE orders are currently ignored. "
+            "For explicit incoming supplier order/invoice lookups use get_delivery, "
+            "even when the identifier matches this pattern. "
             "document_number is the internal Belegnummer used for lookups and PC items. "
             "order_number is the external customer/platform order reference (IhrAuftrag), "
             "returned as text or null. It is not a document lookup key. "

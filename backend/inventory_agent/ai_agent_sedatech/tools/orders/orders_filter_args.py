@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from models.document_numbers import require_customer_document_number
 
 
 DocumentType = Literal["D", "L", "R"]
@@ -36,6 +38,8 @@ def resolve_lifecycle_filters(
 
 
 class OrderFiltersArguments(BaseModel):
+    _customer_document = field_validator("order_number")(require_customer_document_number)
+
     @model_validator(mode="before")
     @classmethod
     def normalize_empty_strings(cls, data: Any) -> Any:
@@ -64,6 +68,7 @@ class OrderFiltersArguments(BaseModel):
             "Full or partial internal document number (Belegnummer) for filter_orders, "
             "for example RA171165. This input is not the external order_number "
             "returned in results. Not supported by count_orders."
+            " BE/WE prefixes belong to incoming deliveries; use get_delivery for WE and ignore BE."
         ),
         min_length=1,
         max_length=50,

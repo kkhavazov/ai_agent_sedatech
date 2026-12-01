@@ -14,6 +14,29 @@ DELIVERY_COLUMNS = [
 
 
 class DeliveryRepository(Protocol):
+    def get_delivery_data(
+        self, *, order_number: str | None, invoice_number: str | None,
+    ) -> list[dict[str, Any]]:
+        """Return all component lines for matching WE documents as DeliveryRow aliases.
+
+        Reject BE order-number inputs and exclude BE records from invoice matches.
+        Awaiting is filled separately from get_delivery_status_data.
+        Match order_number exactly and invoice_number against either invoice column.
+        If both inputs are present, combine them with AND. Preserve distinct documents
+        using delivery_key; never merge by supplier invoice number alone. Do not limit
+        or deduplicate component lines. Return [] only for a configured query with no matches.
+        """
+        ...
+
+    def get_delivery_status_data(self, *, order_number: str) -> list[dict[str, Any]]:
+        """Return linked BE component lines for one resolved WE number via LieferBelegNr.
+
+        Aliases: Status, article_name, SKU, expecting. Status 2 is finished and
+        overrides expecting to zero; all other known statuses are unfinished.
+        Return all lines, including SKUs absent from the received WE document.
+        """
+        ...
+
     def analyze_deliveries_data(
         self,
         *,

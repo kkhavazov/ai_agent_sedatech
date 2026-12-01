@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from models.document_numbers import require_customer_document_number
 from services.missing_service import MissingComponentService
 from tools.registry import ToolDefinition
 
 
 class FindMissingComponentsArguments(BaseModel):
+    _customer_document = field_validator("order_number")(require_customer_document_number)
+
     order_number: str = Field(
         min_length=1,
         max_length=50,
@@ -35,8 +38,9 @@ def build_find_missing_components_tool(
         name="find_missing_components",
         description=(
             "Return component IDs, names, and quantities currently missing for one exact "
-            "order. Use for 'what is missing for order X?' or 'what do we need "
-            "for order X?' when an order number is given. For predicted future "
+            "customer order. Use for 'what is missing for order X?' or 'what do we need "
+            "for order X?' when a customer order number is given. For WE incoming "
+            "supplier documents, use get_delivery and its linked receipt status; ignore direct BE lookups. For predicted future "
             "inventory needs, use forecast_components."
         ),
         arguments_model=FindMissingComponentsArguments,
