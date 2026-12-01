@@ -52,3 +52,25 @@ def test_explicit_stage_conflicts_still_fail_validation(tool_name):
     assert result["error"]["code"] == "INVALID_ARGUMENTS"
     repository.filter_orders.assert_not_called()
     repository.count_orders.assert_not_called()
+
+
+@pytest.mark.parametrize("arguments, expected_limit", [
+    ({}, None), ({"limit": None}, None), ({"limit": 1}, 1), ({"limit": 250}, 250),
+])
+def test_search_limits_are_optional_and_uncapped_through_tool_registry(arguments, expected_limit):
+    cursor = Mock()
+    cursor.fetchall.return_value = []
+    repository = SqlServerOrderRepository("server", "user", "password", "database")
+    repository._connect = Mock()
+    repository._connect.return_value.cursor.return_value = cursor
+
+    result = build_tool_registry(OrderService(repository)).execute("filter_orders", arguments)
+
+    assert result["success"] is True, result
+    query = cursor.execute.call_args.args[0]
+    if expected_limit is None:
+        assert "TOP" not in query.upper()
+    else:
+        assert f"TOP ({expected_limit})" in query
+    assert result["data"]["requested_limit"] == expected_limit
+    assert result["data"]["possibly_truncated"] is False

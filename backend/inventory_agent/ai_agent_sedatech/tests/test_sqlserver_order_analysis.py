@@ -33,6 +33,7 @@ def test_recorded_order_prices_and_query_filters_are_preserved():
         date_from=date(2026, 11, 1), date_to=date(2026, 11, 18),
     )
     query, parameters = cursor.execute.call_args.args
+    assert "TOP" not in query.upper()
     assert "t1.EuroBrutto AS selling_price" in query
     assert "t1.UebernahmeOffen AS production_cost" in query
     assert "t1.ErloesEuro AS gross_profit" in query
@@ -49,13 +50,14 @@ def test_recorded_order_prices_and_query_filters_are_preserved():
 
 
 def test_gross_selling_price_reaches_revenue_aggregation():
-    repository, _, _ = make_repository()
+    repository, cursor, _ = make_repository()
     result = create_analyze_data_handler(OrderService(repository))(
         metrics=["revenue", "order_count"], group_by=["platform"],
     )
     assert result["rows"] == [{
         "platform": "Amazon", "revenue": Decimal("119.30"), "order_count": 1,
     }]
+    assert "TOP" not in cursor.execute.call_args.args[0].upper()
 
 
 def test_default_analysis_metrics_work_with_repository_columns():
@@ -109,8 +111,8 @@ def test_empty_analysis_retains_price_columns():
     }]
 
 
-@pytest.mark.parametrize("max_rows, expected_limit", [(0, 1), (25, 25), (20000, 10000)])
-def test_query_row_limit_is_bounded(max_rows, expected_limit):
+@pytest.mark.parametrize("max_rows, expected_limit", [(0, 1), (25, 25), (20000, 20000)])
+def test_explicit_query_row_limit_has_no_upper_cap(max_rows, expected_limit):
     repository, cursor, _ = make_repository()
     repository.analyze_orders_data(max_rows=max_rows)
     assert f"SELECT TOP ({expected_limit})" in cursor.execute.call_args.args[0]

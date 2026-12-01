@@ -42,7 +42,7 @@ class OrderService:
         date_from: date | None = None,
         date_to: date | None = None,
         sort_order: Literal["newest", "oldest"] = "newest",
-        limit: int = 20,
+        limit: int | None = None,
     ) -> list[Order]:
         require_customer_document_number(order_number)
         if date_from and date_to and date_from > date_to:
@@ -66,7 +66,7 @@ class OrderService:
                 "At least one order filter must be provided"
             )
 
-        safe_limit = max(1, min(limit, 100))
+        safe_limit = max(1, int(limit)) if limit is not None else None
 
         return self.repository.filter_orders(
             order_number=order_number,
@@ -135,7 +135,6 @@ class OrderService:
             date_to=date_to,
             document_type=document_type,
             status=status,
-            max_rows=10000,
         )
         import pandas as pd
 

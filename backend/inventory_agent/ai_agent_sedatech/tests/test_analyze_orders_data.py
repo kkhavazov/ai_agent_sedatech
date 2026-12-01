@@ -137,3 +137,19 @@ def test_dates_are_promoted_out_of_filters() -> None:
     )
     assert arguments.date_from == date(2025, 6, 1)
     assert arguments.filters == {"country": "DE"}
+
+
+def test_all_demo_orders_are_included_in_search_and_aggregation() -> None:
+    repository = DemoOrderRepository()
+    order = repository.find_by_order_number("LS163908")
+    repository._orders = {str(index): order for index in range(10001)}
+
+    assert len(repository.filter_orders()) == 10001
+    assert len(repository.filter_orders(limit=250)) == 250
+    assert len(repository.analyze_orders_data(document_type="L", max_rows=20000)) == 10001
+    result = create_analyze_data_handler(OrderService(repository))(
+        **AnalyzeDataArguments(
+            metrics=["order_count"], group_by=[], document_type="L", limit=20000,
+        ).model_dump()
+    )
+    assert result["rows"] == [{"order_count": 10001}]

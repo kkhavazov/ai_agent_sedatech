@@ -48,7 +48,7 @@ class DemoOrderRepository(OrderRepository):
         customer_name: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
-        limit: int = 20,
+        limit: int | None = None,
     ) -> list[Order]:
         orders = list(self._orders.values())
 
@@ -79,7 +79,7 @@ class DemoOrderRepository(OrderRepository):
 
         # Add date filtering when Order contains an order_date field.
 
-        return orders[: max(1, min(limit, 100))]
+        return orders if limit is None else orders[:max(1, int(limit))]
 
     def analyze_orders_data(
         self,
@@ -88,7 +88,7 @@ class DemoOrderRepository(OrderRepository):
         date_to: date | None = None,
         document_type: str | None = "R",
         status: int | None = None,
-        max_rows: int = 10000,
+        max_rows: int | None = None,
     ):
         import pandas as pd
 
@@ -116,4 +116,6 @@ class DemoOrderRepository(OrderRepository):
             "Platform", "selling_price", "production_cost", "gross_profit", "Taxes",
             "Country", "Postcode", "City",
         ]
-        return pd.DataFrame.from_records(rows[:max_rows], columns=columns)
+        if max_rows is not None:
+            rows = rows[:max(1, int(max_rows))]
+        return pd.DataFrame.from_records(rows, columns=columns)

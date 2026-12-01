@@ -23,7 +23,7 @@ class OrderRepository(ABC):
         date_from: date | None = None,
         date_to: date | None = None,
         sort_order: Literal["newest", "oldest"] = "newest",
-        limit: int = 20,
+        limit: int | None = None,
     ) -> list[Order]:
         raise NotImplementedError
 
@@ -35,7 +35,7 @@ class OrderRepository(ABC):
         date_to: date | None = None,
         document_type: str | None = "R",
         status: int | None = None,
-        max_rows: int = 10000,
+        max_rows: int | None = None,
     ) -> Any:
-        """Return tabular order data for aggregate analysis."""
+        """Return tabular order data, with all matches included by default."""
         raise NotImplementedError

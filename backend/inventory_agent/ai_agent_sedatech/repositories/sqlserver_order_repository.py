@@ -173,10 +173,11 @@ class SqlServerOrderRepository:
         date_from: date | None = None,
         date_to: date | None = None,
         sort_order: Literal["newest", "oldest"] = "newest",
-        limit: int = 20,
+        limit: int | None = None,
     ) -> list[Order]:
 
-        safe_limit = max(1, min(int(limit), 100))
+        safe_limit = max(1, int(limit)) if limit is not None else None
+        top_clause = f"TOP ({safe_limit})" if safe_limit is not None else ""
 
         where_clauses: list[str] = []
         parameters: list[Any] = []
@@ -240,7 +241,7 @@ class SqlServerOrderRepository:
             where_sql = "WHERE " + "Vertreter NOT IN ('23', '0', '28') AND PLZ != '10997' AND Vertrag NOT IN (-1) AND Lager = 100 AND Adressnummer != 'K000000' AND " + " AND ".join(where_clauses)
 
         query = f"""
-            SELECT TOP {safe_limit}
+            SELECT {top_clause}
                 Belegnummer AS DocumentNumber,
                 IhrAuftrag AS OrderNumber,
                 Belegtyp AS DocumentType,
@@ -499,11 +500,12 @@ class SqlServerOrderRepository:
         date_to: date | None = None,
         document_type: str | None = "R",
         status: int | None = None,
-        max_rows: int = 10000,
+        max_rows: int | None = None,
     ):
         import pandas as pd
 
-        safe_max_rows = max(1, min(max_rows, 10000))
+        safe_max_rows = max(1, int(max_rows)) if max_rows is not None else None
+        top_clause = f"TOP ({safe_max_rows})" if safe_max_rows is not None else ""
         conditions: list[str] = [
             't1.Netto != 0',
             "t1.Vertreter NOT IN ('23', '0', '28') AND t1.PLZ != '10997' AND t1.Vertrag NOT IN (-1) AND t1.Lager = 100"
@@ -530,7 +532,7 @@ class SqlServerOrderRepository:
         where_clause = "WHERE " + " AND ".join(conditions)
 
         query = f"""
-            SELECT TOP ({safe_max_rows})
+            SELECT {top_clause}
                 t1.AngelegtAm AS CreatedAt,
                 t1.Adressnummer AS CustomerNumber,
                 t1.Belegtyp AS DocumentType,

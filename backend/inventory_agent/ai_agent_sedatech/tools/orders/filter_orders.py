@@ -15,17 +15,15 @@ from tools.orders.orders_filter_args import (
     resolve_lifecycle_filters,
 )
 class FilterOrdersArguments(OrderFiltersArguments):
-    limit: int = Field(
-        default=20,
+    limit: int | None = Field(
+        default=None,
         description=(
-            "Maximum number of orders to return. "
+            "Maximum number of orders to return. Omit to return all matching orders. "
             "Use 1 for requests asking for the latest or most recent order. "
             "If the number of returned orders equals the requested limit, "
-            "the result may be truncated. Increase the limit and retry, "
-            "up to a maximum of 100."
+            "the result may be truncated. Increase or omit the limit and retry."
         ),
         ge=1,
-        le=100,
     )
     
 
@@ -53,7 +51,7 @@ def create_filter_orders_handler(
         date_from: date | None = None,
         date_to: date | None = None,
         sort_order: Literal["newest", "oldest"] = "newest",
-        limit: int = 20,
+        limit: int | None = None,
     ) -> dict[str, Any]:
         resolved_document_type, resolved_status = (
             resolve_lifecycle_filters(
@@ -82,7 +80,7 @@ def create_filter_orders_handler(
             "success": True,
             "returned_count": returned_count,
             "requested_limit": limit,
-            "possibly_truncated": returned_count == limit,
+            "possibly_truncated": limit is not None and returned_count == limit,
             "requested_filters": {
                 "lifecycle_state": lifecycle_state,
                 "order_number": order_number,

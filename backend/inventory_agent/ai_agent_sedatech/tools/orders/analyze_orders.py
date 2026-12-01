@@ -41,7 +41,7 @@ class AnalyzeDataArguments(BaseModel):
     status: int | None = Field(default=None, ge=0)
     sort_by: str | None = None
     sort_direction: Literal["asc", "desc"] = "asc"
-    limit: int | None = Field(default=None, ge=1, le=10000)
+    limit: int | None = Field(default=None, ge=1)
 
     @field_validator("date_from", "date_to", mode="before")
     @classmethod
